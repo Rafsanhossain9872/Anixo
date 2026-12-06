@@ -109,8 +109,8 @@ export default function AnimeDetails({ resolvedCatalog = null }) {
           "genre": anime.genres,
           "numberOfEpisodes": anime.episodes || undefined,
           "url": resolvedCatalog?.canonicalUrl || window.location.href,
-          "publisher": { "@id": "https://tenzora.top/#organization" },
-          "isPartOf": { "@id": "https://tenzora.top/#website" },
+          "publisher": { "@id": "https://tenzora.pages.dev/#organization" },
+          "isPartOf": { "@id": "https://tenzora.pages.dev/#website" },
         },
       ],
     });

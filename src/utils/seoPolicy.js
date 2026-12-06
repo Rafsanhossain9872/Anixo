@@ -1,4 +1,4 @@
-export const SEO_SITE_URL = "https://tenzora.top";
+export const SEO_SITE_URL = "https://tenzora.pages.dev";
 
 const INDEXABLE_PATHS = new Set(["/", "/home", "/browse", "/schedule", "/dmca", "/terms"]);
 const PRIVATE_PREFIXES = [

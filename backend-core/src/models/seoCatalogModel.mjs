@@ -7,7 +7,7 @@
  * same identity/slug rules are used by every runtime.
  */
 
-export const SEO_SITE_URL = 'https://tenzora.top';
+export const SEO_SITE_URL = 'https://tenzora.pages.dev';
 
 export const ANIME_FORMATS = Object.freeze([
   'TV',

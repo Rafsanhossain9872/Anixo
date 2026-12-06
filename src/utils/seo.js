@@ -1,6 +1,6 @@
 import { getSeoUrlPolicy, setResolvedSeoPolicy } from "./seoPolicy";
 
-export const SEO_SITE_URL = "https://tenzora.top";
+export const SEO_SITE_URL = "https://tenzora.pages.dev";
 
 export function getTenzoraBrandSchema() {
   return [
@@ -12,7 +12,7 @@ export function getTenzoraBrandSchema() {
       url: `${SEO_SITE_URL}/`,
       logo: { "@type": "ImageObject", url: `${SEO_SITE_URL}/logo.png` },
       image: `${SEO_SITE_URL}/og-image.png`,
-      description: "TenZora is an independent anime streaming and discovery platform at tenzora.top.",
+      description: "TenZora is an independent anime streaming and discovery platform at tenzora.pages.dev.",
       knowsAbout: ["anime streaming", "anime discovery", "anime episodes", "anime movies"],
       brand: { "@id": `${SEO_SITE_URL}/#brand` },
     },

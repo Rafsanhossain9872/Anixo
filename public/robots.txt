@@ -24,4 +24,4 @@ Disallow: /stories
 Disallow: /verify-email/
 
 # Sitemap
-Sitemap: https://tenzora.top/sitemap.xml
+Sitemap: https://tenzora.pages.dev/sitemap.xml

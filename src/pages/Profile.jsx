@@ -69,7 +69,7 @@ function ProfileSettings({ customizationKey }) {
       title: t('profile.settingsTitle'),
       description: t('profile.settingsDesc'),
       url: "/profile",
-      image: avatar || "https://tenzora.top/default-meta.jpg"
+      image: avatar || "https://tenzora.pages.dev/default-meta.jpg"
     });
   }, [t, avatar]);
 

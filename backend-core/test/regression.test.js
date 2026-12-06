@@ -269,7 +269,7 @@ test('SEO catalog upserts are normalized, idempotent, versioned, and invalidatab
   const created = await request('/api/seo/catalog/upsert', { method: 'POST', body, headers });
   assert.equal(created.status, 201, JSON.stringify(created.data));
   assert.equal(created.data.entry.providerIds.anilist, '998877');
-  assert.equal(created.data.entry.canonicalUrl, 'https://tenzora.top/anime/catalog-regression--abc12345');
+  assert.equal(created.data.entry.canonicalUrl, 'https://tenzora.pages.dev/anime/catalog-regression--abc12345');
   assert.equal(created.data.entry.episodes[0].uniqueMetadata, true);
   assert.equal(created.data.entry.characters[0].slug, 'monkey-d-luffy--9vj0if00');
 

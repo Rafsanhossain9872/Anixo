@@ -511,7 +511,7 @@ export default function Watch({ isWatch2GetherMode, resolvedCatalog = null, cano
 
   // ── SEO: meta tags + structured data ──
   const seoCanonicalUrl = resolvedCatalog?.slug
-    ? `https://tenzora.top/anime/${resolvedCatalog.slug}/episode/${activeEpisode}`
+    ? `https://tenzora.pages.dev/anime/${resolvedCatalog.slug}/episode/${activeEpisode}`
     : null;
   useWatchSEO({ anime, activeEpisode, getTitle, id, isMal, canonicalUrl: seoCanonicalUrl });
 

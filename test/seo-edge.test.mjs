@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import worker from '../cf-worker/src/index.js';
 
 test('worker rejects requests when RENDER_BACKEND_URL is not configured', async () => {
-  const response = await worker.fetch(new Request('https://tenzora.top/auth/google', { method: 'POST' }), {}, {});
+  const response = await worker.fetch(new Request('https://tenzora.pages.dev/auth/google', { method: 'POST' }), {}, {});
   assert.equal(response.status, 500);
   assert.deepEqual(await response.json(), {
     success: false,
@@ -44,7 +44,7 @@ test('edge sitemap uses catalog revisions and production-only canonical URLs', a
 
   const tasks = [];
   const response = await worker.fetch(
-    new Request('https://tenzora.top/sitemap.xml'),
+    new Request('https://tenzora.pages.dev/sitemap.xml'),
     { RENDER_BACKEND_URL: 'https://backend.example' },
     { waitUntil(promise) { tasks.push(promise); } },
   );
@@ -53,7 +53,7 @@ test('edge sitemap uses catalog revisions and production-only canonical URLs', a
 
   const recentTasks = [];
   const recentResponse = await worker.fetch(
-    new Request('https://tenzora.top/sitemap-recent.xml'),
+    new Request('https://tenzora.pages.dev/sitemap-recent.xml'),
     { RENDER_BACKEND_URL: 'https://backend.example' },
     { waitUntil(promise) { recentTasks.push(promise); } },
   );
@@ -62,11 +62,11 @@ test('edge sitemap uses catalog revisions and production-only canonical URLs', a
 
   assert.equal(response.status, 200);
   assert.match(response.headers.get('content-type'), /application\/xml/);
-  assert.match(body, /https:\/\/tenzora\.top\/sitemap-anime-1\.xml/);
-  assert.match(body, /https:\/\/tenzora\.top\/sitemap-recent\.xml/);
-  assert.match(recentBody, /https:\/\/tenzora\.top\/anime\/edge-fixture--abc12345/);
-  assert.match(recentBody, /https:\/\/tenzora\.top\/anime\/edge-fixture--abc12345\/episode\/1/);
-  assert.doesNotMatch(`${body}${recentBody}`, /pages\.dev|anixo\.buzz|watch\//);
+  assert.match(body, /https:\/\/tenzora\.pages\.dev\/sitemap-anime-1\.xml/);
+  assert.match(body, /https:\/\/tenzora\.pages\.dev\/sitemap-recent\.xml/);
+  assert.match(recentBody, /https:\/\/tenzora\.pages\.dev\/anime\/edge-fixture--abc12345/);
+  assert.match(recentBody, /https:\/\/tenzora\.pages\.dev\/anime\/edge-fixture--abc12345\/episode\/1/);
+  assert.doesNotMatch(`${body}${recentBody}`, /tenzora\.top|anixo\.buzz|watch\//);
 });
 
 test('edge serves every catalog sitemap page advertised by the index', async t => {
@@ -103,18 +103,18 @@ test('edge serves every catalog sitemap page advertised by the index', async t =
 
   const indexWaits = [];
   const indexResponse = await worker.fetch(
-    new Request('https://tenzora.top/sitemap.xml'),
+    new Request('https://tenzora.pages.dev/sitemap.xml'),
     { RENDER_BACKEND_URL: 'https://backend.example' },
     { waitUntil(promise) { indexWaits.push(promise); } },
   );
   await Promise.all(indexWaits);
   const indexBody = await indexResponse.text();
   assert.equal(indexResponse.status, 200);
-  assert.match(indexBody, /https:\/\/tenzora\.top\/sitemap-anime-192\.xml/);
+  assert.match(indexBody, /https:\/\/tenzora\.pages\.dev\/sitemap-anime-192\.xml/);
 
   const waits = [];
   const response = await worker.fetch(
-    new Request('https://tenzora.top/sitemap-anime-192.xml'),
+    new Request('https://tenzora.pages.dev/sitemap-anime-192.xml'),
     { RENDER_BACKEND_URL: 'https://backend.example' },
     { waitUntil(promise) { waits.push(promise); } },
   );
@@ -124,12 +124,12 @@ test('edge serves every catalog sitemap page advertised by the index', async t =
   assert.equal(response.status, 200);
   assert.match(response.headers.get('content-type'), /application\/xml/);
   assert.match(body, /<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/);
-  assert.match(body, /https:\/\/tenzora\.top\/anime\/page-192-fixture--abc12345/);
+  assert.match(body, /https:\/\/tenzora\.pages\.dev\/anime\/page-192-fixture--abc12345/);
 });
 
 test('edge robots policy keeps public SEO routes crawlable and exposes the catalog dependency', async () => {
   const response = await worker.fetch(
-    new Request('https://tenzora.top/robots.txt'),
+    new Request('https://tenzora.pages.dev/robots.txt'),
     {},
     { waitUntil() {} },
   );
@@ -139,7 +139,7 @@ test('edge robots policy keeps public SEO routes crawlable and exposes the catal
   assert.match(body, /^User-agent: \*/m);
   assert.match(body, /^Allow: \/$/m);
   assert.match(body, /^Allow: \/api\/seo\/catalog\/$/m);
-  assert.match(body, /^Sitemap: https:\/\/tenzora\.top\/sitemap\.xml$/m);
+  assert.match(body, /^Sitemap: https:\/\/tenzora\.pages\.dev\/sitemap\.xml$/m);
   assert.match(body, /^Disallow: \/community$/m);
   assert.doesNotMatch(body, /Host:/u);
 });
@@ -164,7 +164,7 @@ test('edge rewrites static sitemap pages with route-specific SEO metadata', asyn
   });
 
   const response = await worker.fetch(
-    new Request('https://tenzora.top/browse?search=one+piece'),
+    new Request('https://tenzora.pages.dev/browse?search=one+piece'),
     { FRONTEND_URL: 'https://frontend.example' },
     { waitUntil() {} },
   );
@@ -183,7 +183,7 @@ test('edge worker sends public pages and assets to the configured frontend origi
   });
 
   const response = await worker.fetch(
-    new Request('https://tenzora.top/home?source=test'),
+    new Request('https://tenzora.pages.dev/home?source=test'),
     { FRONTEND_URL: 'https://frontend.example' },
     { waitUntil() {} },
   );
@@ -201,14 +201,14 @@ test('frontend overlap routes stay in the SPA unless marked as API requests', as
   });
 
   await worker.fetch(
-    new Request('https://tenzora.top/settings?success=anilist_connected'),
+    new Request('https://tenzora.pages.dev/settings?success=anilist_connected'),
     { FRONTEND_URL: 'https://frontend.example', RENDER_BACKEND_URL: 'https://backend.example' },
     { waitUntil() {} },
   );
   assert.equal(requests.at(-1), 'https://frontend.example/settings?success=anilist_connected');
 
   await worker.fetch(
-    new Request('https://tenzora.top/settings', { headers: { 'x-api': 'true' } }),
+    new Request('https://tenzora.pages.dev/settings', { headers: { 'x-api': 'true' } }),
     { FRONTEND_URL: 'https://frontend.example', RENDER_BACKEND_URL: 'https://backend.example' },
     { waitUntil() {} },
   );
@@ -271,7 +271,7 @@ test('canonical anime routes reach the HTML rewrite path after catalog resolutio
     if (target === 'https://graphql.anilist.co') return Response.json({ data: { Media: media } });
     if (target.includes('/api/seo/catalog/upsert')) return Response.json({ success: true, entry: catalog });
     if (target.startsWith('https://frontend.example/')) return new Response(
-      '<!doctype html><html><head><title>Generic</title><meta name="description" content="Generic"><link rel="canonical" href="https://tenzora.top/"></head><body></body></html>',
+      '<!doctype html><html><head><title>Generic</title><meta name="description" content="Generic"><link rel="canonical" href="https://tenzora.pages.dev/"></head><body></body></html>',
       { headers: { 'content-type': 'text/html' } },
     );
     throw new Error(`Unexpected edge request: ${target}`);
@@ -279,7 +279,7 @@ test('canonical anime routes reach the HTML rewrite path after catalog resolutio
 
   const waits = [];
   const response = await worker.fetch(
-    new Request('https://tenzora.top/anime/edge-ssr-fixture--abc12345'),
+    new Request('https://tenzora.pages.dev/anime/edge-ssr-fixture--abc12345'),
     { RENDER_BACKEND_URL: 'https://backend.example', INTERNAL_SERVICE_SECRET: 'test-secret', FRONTEND_URL: 'https://frontend.example' },
     { waitUntil(promise) { waits.push(promise); } },
   );
@@ -312,7 +312,7 @@ test('edge provider proxy retries transient failures with bounded upstream handl
     throw new Error(`Unexpected provider request: ${url}`);
   });
   const response = await worker.fetch(
-    new Request('https://tenzora.top/api/jikan/proxy?path=/v4/anime/1'),
+    new Request('https://tenzora.pages.dev/api/jikan/proxy?path=/v4/anime/1'),
     {},
     { waitUntil() {} },
   );

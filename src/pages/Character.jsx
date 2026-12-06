@@ -48,12 +48,12 @@ export default function Character({ resolvedCharacter = null }) {
           description,
           image: char.image?.large,
           url: window.location.href,
-          worksFor: { '@id': 'https://tenzora.top/#organization' },
+          worksFor: { '@id': 'https://tenzora.pages.dev/#organization' },
         },
         {
           '@type': 'BreadcrumbList',
           itemListElement: [
-            { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://tenzora.top/' },
+            { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://tenzora.pages.dev/' },
             { '@type': 'ListItem', position: 2, name, item: window.location.href },
           ],
         },
