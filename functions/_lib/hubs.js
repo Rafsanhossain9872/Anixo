@@ -166,6 +166,80 @@ async function probeCaps(db) {
 // within one revision the hub set cannot change.
 const registryCache = new WeakMap();
 
+// KV registry cache (2026-12-09 read-burn audit): a cold registry
+// build costs ~38k D1 rows read (format/season GROUP BYs + the
+// json_each(genres) expansion), and cold-isolate churn under
+// crawler load multiplied that against the 5M rows/day free read
+// budget — the budget whose exhaustion fail-softed every rendered
+// page to the SPA shell. The built registry is therefore stored in
+// KV (ANIKO_CACHE, already bound for sitemap blobs) under
+// hubreg:{revision}; a cold isolate reads it back (1 KV get, zero
+// D1 beyond the 1-row revision read) and only the first isolate of
+// a new revision pays the build. hubreg:latest mirrors the newest
+// registry so a D1-quota event (revision unreadable) can still
+// serve the last known hub set instead of none. KV is best-effort
+// throughout: missing binding / miss / corrupt value / failed put
+// all degrade to the previous D1-build behaviour.
+const REGISTRY_KV_PREFIX = 'hubreg:';
+const REGISTRY_KV_LATEST = 'hubreg:latest';
+
+export function serializeHubRegistry(registry) {
+  return JSON.stringify({
+    caps: registry.caps,
+    genres: [...registry.genres.entries()],
+    seasons: [...registry.seasons.entries()],
+    formats: [...registry.formats.entries()],
+  });
+}
+
+export function deserializeHubRegistry(raw) {
+  try {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (!parsed || typeof parsed !== 'object') return null;
+    const { caps, genres, seasons, formats } = parsed;
+    if (!caps || typeof caps !== 'object') return null;
+    for (const list of [genres, seasons, formats]) {
+      if (!Array.isArray(list)) return null;
+      for (const pair of list) {
+        if (!Array.isArray(pair) || pair.length !== 2
+          || typeof pair[0] !== 'string'
+          || !pair[1] || typeof pair[1] !== 'object') return null;
+      }
+    }
+    return {
+      caps: {
+        genres: caps.genres === true,
+        popularity: caps.popularity === true,
+        trending: caps.trending === true,
+        score: caps.score === true,
+      },
+      genres: new Map(genres),
+      seasons: new Map(seasons),
+      formats: new Map(formats),
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function readRegistryKv(env, key) {
+  const kv = env?.ANIKO_CACHE;
+  if (!kv || typeof kv.get !== 'function') return null;
+  try {
+    return deserializeHubRegistry(await kv.get(key));
+  } catch {
+    return null;
+  }
+}
+
+async function writeRegistryKv(env, revision, registry) {
+  const kv = env?.ANIKO_CACHE;
+  if (!kv || typeof kv.put !== 'function') return;
+  const raw = serializeHubRegistry(registry);
+  try { await kv.put(`${REGISTRY_KV_PREFIX}${revision}`, raw); } catch { /* best effort */ }
+  try { await kv.put(REGISTRY_KV_LATEST, raw); } catch { /* best effort */ }
+}
+
 /**
  * Compute (or return the revision-cached) hub registry:
  *   { caps, genres: Map<slug, {name, count}>,
@@ -184,6 +258,29 @@ export async function getHubRegistry(env) {
   if (revision !== null && cached && cached.revision === revision) {
     return cached.registry;
   }
+  if (revision !== null) {
+    const fromKv = await readRegistryKv(env, `${REGISTRY_KV_PREFIX}${revision}`);
+    if (fromKv) {
+      registryCache.set(db, { revision, registry: fromKv });
+      return fromKv;
+    }
+  } else {
+    // Revision unreadable (e.g. D1 daily read quota exhausted): the
+    // last known registry beats no registry — hub existence/mesh
+    // links stay correct even while D1 is dark.
+    const latest = await readRegistryKv(env, REGISTRY_KV_LATEST);
+    if (latest) return latest;
+  }
+  try {
+    return await buildHubRegistry(env, db, revision);
+  } catch (error) {
+    const latest = await readRegistryKv(env, REGISTRY_KV_LATEST);
+    if (latest) return latest;
+    throw error;
+  }
+}
+
+async function buildHubRegistry(env, db, revision) {
   const caps = await probeCaps(db);
   const registry = { caps, genres: new Map(), seasons: new Map(), formats: new Map() };
 
@@ -225,7 +322,10 @@ export async function getHubRegistry(env) {
     } catch { /* genre hubs stay off; everything else still works */ }
   }
 
-  if (revision !== null) registryCache.set(db, { revision, registry });
+  if (revision !== null) {
+    registryCache.set(db, { revision, registry });
+    await writeRegistryKv(env, revision, registry);
+  }
   return registry;
 }
 
