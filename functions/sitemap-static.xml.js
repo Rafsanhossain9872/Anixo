@@ -1,6 +1,6 @@
 /**
- * TenZora SEO (R2) — GET /sitemap-static.xml: the five static routes,
- * generated at request time. Falls through to the static snapshot on
+ * TenZora SEO (R2) — GET /sitemap-static.xml: static + hub routes, served
+ * from the sync worker's precomputed KV blobs. Falls through to the static snapshot on
  * any problem (see _lib/sitemap.js for the safety contract).
  */
 import { handleSitemapRequest } from './_lib/sitemap.js';
