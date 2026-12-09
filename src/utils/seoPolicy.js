@@ -1,6 +1,6 @@
 export const SEO_SITE_URL = "https://tenzora.pages.dev";
 
-const INDEXABLE_PATHS = new Set(["/", "/home", "/browse", "/schedule", "/dmca", "/terms"]);
+const INDEXABLE_PATHS = new Set(["/", "/home", "/browse", "/schedule", "/dmca", "/terms", "/top-airing", "/trending", "/popular"]);
 const PRIVATE_PREFIXES = [
   "/admin", "/auth", "/chat", "/community", "/forgot-password", "/import", "/notifications",
   "/nsfw", "/profile", "/reset-password", "/settings", "/stats", "/user", "/watch2gether",
@@ -23,7 +23,12 @@ export function getSeoUrlPolicy(pathname = window.location.pathname, search = wi
   const isAnime = /^\/anime\/[^/]+$/.test(pathname);
   const isAnimeEpisode = /^\/anime\/[^/]+\/episode\/\d+$/.test(pathname);
   const isCharacter = /^\/character\/[^/]+$/.test(pathname);
-  const isIndexablePath = INDEXABLE_PATHS.has(pathname) || isWatch || isAnime || isAnimeEpisode || isCharacter;
+  // R4 hub routes (/genre/<slug>, /season/<season>-<year>,
+  // /format/<key>, plus the fixed hubs in INDEXABLE_PATHS above) are
+  // the indexable, path-based counterparts of the /browse?genre=…
+  // query URLs — which stay noindex below via the queryKeys rule.
+  const isHub = /^\/(?:genre|season|format)\/[^/]+$/.test(pathname);
+  const isIndexablePath = INDEXABLE_PATHS.has(pathname) || isWatch || isAnime || isAnimeEpisode || isCharacter || isHub;
   const isPrivate = PRIVATE_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
   const params = new URLSearchParams(search);
   const queryKeys = [...params.keys()].filter(key => !/^(?:utm_.+|fbclid|gclid|msclkid)$/.test(key));

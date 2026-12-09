@@ -30,11 +30,7 @@
   Cache-Control: no-store
   CDN-Cache-Control: no-store
 
-/*.css
-  Cache-Control: no-store
-  CDN-Cache-Control: no-store
-
-/*.js
+/sw.js
   Cache-Control: no-store
   CDN-Cache-Control: no-store
 

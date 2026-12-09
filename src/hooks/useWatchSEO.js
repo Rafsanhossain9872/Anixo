@@ -43,13 +43,37 @@ export function useWatchSEO({ anime, activeEpisode, getTitle, id, isMal, canonic
       : "Watch this anime online for free in high quality.";
 
     const epTitle = `Episode ${activeEpisode}`;
-    const pageTitle = `Watch ${title} ${epTitle} English Sub/Dub`;
-    const pageKeywords = `${title}, ${title} ${epTitle}, watch ${title} online, ${title} english sub, ${title} english dub, tenzora, free anime streaming`;
+    // R5 truthfulness: the language claim follows THIS episode's
+    // confirmed stream flags on the catalog entry (streamSub /
+    // streamDub, recorded by the sync worker's probe of the site's
+    // own playback layer and attached to the catalog API response).
+    // 1 = confirmed; anything else (0, null, field absent) = not
+    // confirmed → NO language claim. This replaces the previous
+    // blanket "English Sub/Dub" asserted for every episode.
+    const subConfirmed = episodeMeta?.streamSub === 1;
+    const dubConfirmed = episodeMeta?.streamDub === 1;
+    const langPhrase = subConfirmed && dubConfirmed
+      ? "English Sub/Dub"
+      : subConfirmed
+        ? "English Sub"
+        : dubConfirmed
+          ? "English Dub"
+          : "";
+    const pageTitle = `Watch ${title} ${epTitle}${langPhrase ? ` ${langPhrase}` : ""}`;
+    const pageKeywords = [
+      `${title}`,
+      `${title} ${epTitle}`,
+      `watch ${title} online`,
+      ...(subConfirmed ? [`${title} english sub`] : []),
+      ...(dubConfirmed ? [`${title} english dub`] : []),
+      `tenzora`,
+      `free anime streaming`,
+    ].join(", ");
 
     // Update Meta Tags
     updateMetaTags({
       title: pageTitle,
-      description: `Watch ${title} ${epTitle} English Sub/Dub in High Quality. ${descText}`,
+      description: `Watch ${title} ${epTitle}${langPhrase ? ` ${langPhrase}` : ""} in High Quality. ${descText}`,
       image: coverImage,
       keywords: pageKeywords,
       type: "video.episode",

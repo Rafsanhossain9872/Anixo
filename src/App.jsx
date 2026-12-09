@@ -119,7 +119,7 @@ function AppRoutes() {
     <>
       <AdLoader />
       {!isPortalPage && !isNsfwPage && !isChatPage && <ServerCostNotice />}
-      <ErrorBoundary FallbackComponent={ErrorFallback} resetKeys={[location.pathname]}>
+      <ErrorBoundary FallbackComponent={ErrorFallback} resetKeys={[location.pathname]} onReset={() => { try { sessionStorage.removeItem('chunk_load_retried'); } catch { /* storage unavailable */ } }}>
         <Suspense fallback={<SuspenseLoader />}>
           <Routes>
             <Route path="/" element={<Navigate to="/home" replace />} />
