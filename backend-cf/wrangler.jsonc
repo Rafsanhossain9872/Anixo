@@ -1,0 +1,33 @@
+{
+  "compatibility_date": "2025-09-01",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "class_name": "BackendCore",
+        "name": "BACKEND"
+      }
+    ]
+  },
+  "main": "worker.js",
+  "migrations": [
+    {
+      "new_sqlite_classes": [
+        "BackendCore"
+      ],
+      "tag": "v1"
+    }
+  ],
+  "name": "tenzora-backend",
+  "observability": {
+    "enabled": true
+  },
+  "vars": {
+    "CF_WORKER": "true",
+    "LOCATION_HINT": "apac",
+    "NODE_ENV": "production"
+  },
+  "workers_dev": true
+}
