@@ -1,0 +1,17 @@
+name = "tenzora-online"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# Secrets (set with `wrangler secret put`, never in this file):
+#   JWT_SECRET               (same value as backend-core / Render online-server)
+#   INTERNAL_SERVICE_SECRET  (same value as backend-core)
+[vars]
+BACKEND_API_URL = "https://anixo-mhz5.onrender.com"
+
+[[durable_objects.bindings]]
+name = "ONLINE_PRESENCE"
+class_name = "OnlinePresence"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["OnlinePresence"]

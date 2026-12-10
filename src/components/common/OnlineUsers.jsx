@@ -1,8 +1,10 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { io } from 'socket.io-client';
+import { createOnlineSocket } from '../../services/onlineSocket';
 import { User, Users, Crown, X } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
+import DecoratedAvatar from '../user/DecoratedAvatar';
 
 const OnlineUsers = () => {
   const [onlineStats, setOnlineStats] = useState({ total: 0, registered: 0, guests: 0, users: [] });
@@ -47,7 +49,9 @@ const OnlineUsers = () => {
     const socketUrl = isLocal 
       ? "http://localhost:7861" 
       : (import.meta.env.VITE_ONLINE_SERVER_URL || window.location.origin);
-    const socket = io(socketUrl);
+    const socket = import.meta.env.VITE_ONLINE_WS_URL
+      ? createOnlineSocket(import.meta.env.VITE_ONLINE_WS_URL)
+      : io(socketUrl);
     socketRef.current = socket;
 
     socket.on('connect', () => {
@@ -211,20 +215,16 @@ const OnlineUsers = () => {
                         onClick={() => setIsModalOpen(false)}
                         className="flex items-center gap-2 p-2.5 rounded-lg bg-[#0a0a0a] border border-[#2a2a2a] transition-all hover:bg-[#151515] hover:border-white/20 cursor-pointer"
                       >
-                        {/* Compact avatar */}
-                        <div className="w-8 h-8 rounded-full overflow-hidden bg-[#2a2a2a] flex-shrink-0">
-                          {onlineUser.avatar ? (
-                            <img
-                              src={onlineUser.avatar}
-                              alt={onlineUser.displayName}
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center text-white/60 font-bold text-sm">
-                              {(onlineUser.displayName || onlineUser.username)[0].toUpperCase()}
-                            </div>
-                          )}
-                        </div>
+                        {/* Compact avatar (with the user's equipped frame, like everywhere else) */}
+                        <DecoratedAvatar
+                          avatar={onlineUser.avatar}
+                          frame={onlineUser.userFrame || onlineUser.frame}
+                          title={onlineUser.userTitle || onlineUser.title}
+                          size="sm"
+                          showTitle={false}
+                          fallbackText={onlineUser.displayName || onlineUser.username}
+                          alt={onlineUser.displayName}
+                        />
 
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">

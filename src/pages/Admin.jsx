@@ -6,6 +6,7 @@ import Navbar from '../components/layout/Navbar';
 import Footer from '../components/layout/Footer';
 import OnlineUsers from '../components/common/OnlineUsers';
 import { io } from 'socket.io-client';
+import { createOnlineSocket } from '../services/onlineSocket';
 import { backendApi } from '../services/api';
 
 export default function Admin() {
@@ -41,7 +42,9 @@ export default function Admin() {
       return;
     }
 
-    const socket = io(import.meta.env.VITE_ONLINE_SERVER_URL || 'http://localhost:7861');
+    const socket = import.meta.env.VITE_ONLINE_WS_URL
+      ? createOnlineSocket(import.meta.env.VITE_ONLINE_WS_URL)
+      : io(import.meta.env.VITE_ONLINE_SERVER_URL || 'http://localhost:7861');
     
     socket.on('connect', () => {
       socket.emit('identify-user', {
