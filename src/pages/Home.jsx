@@ -16,6 +16,7 @@ import Hero from "../components/home/Hero";
 import EstimatedSchedule from "../components/home/EstimatedSchedule";
 import GenreNav from "../components/home/GenreNav";
 import AnimeRow from "../components/home/AnimeRow";
+import ForYouRow from "../components/home/ForYouRow";
 import { useAuth } from "../hooks/useAuth";
 import ShareBanner from "../components/common/ShareBanner";
 import W2GNoticeBanner from "../components/common/W2GNoticeBanner";
@@ -277,6 +278,7 @@ export default function Home() {
 
             {/* Main Anime Grids */}
             <div id="main-grid" className="mt-1 flex w-full flex-col gap-6 md:gap-8">
+              <ForYouRow />
               <AnimeRow
                 title="Newest"
                 data={newReleasesData?.media || []}
