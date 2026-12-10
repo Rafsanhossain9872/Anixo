@@ -159,6 +159,38 @@ function usableDb(env) {
   return db && typeof db.prepare === 'function' ? db : null;
 }
 
+/**
+ * Strict slug lookup for soft-404 handling: distinguishes "catalog
+ * definitively has no such slug" (ok:true, entry:null → real 404)
+ * from "lookup could not run" (ok:false → fail-soft SPA shell, never
+ * a 404 for a page that may exist).
+ */
+export async function lookupAnimeSlugStrict(env, slug) {
+  const db = usableDb(env);
+  if (!db || !slug || slug.length > 120) return { ok: false, entry: null };
+  try {
+    const row = await db.prepare('SELECT * FROM anime WHERE slug = ?1').bind(slug).first();
+    return { ok: true, entry: rowToEntry(row) };
+  } catch (error) {
+    console.warn(`[SEO] D1 strict slug lookup failed: ${error.message}`);
+    return { ok: false, entry: null };
+  }
+}
+
+export async function lookupCharacterSlugStrict(env, slug) {
+  const db = usableDb(env);
+  if (!db || !slug || slug.length > 120) return { ok: false, resolved: null };
+  try {
+    const row = await db.prepare(
+      `${CHARACTER_SELECT} WHERE c.slug = ?1 ORDER BY a.episode_count DESC, a.canonical_id ASC LIMIT 1`,
+    ).bind(slug).first();
+    return { ok: true, resolved: splitCharacterRow(row) };
+  } catch (error) {
+    console.warn(`[SEO] D1 strict character lookup failed: ${error.message}`);
+    return { ok: false, resolved: null };
+  }
+}
+
 export async function getAnimeBySlug(env, slug) {
   const db = usableDb(env);
   if (!db || !slug || slug.length > 120) return null;

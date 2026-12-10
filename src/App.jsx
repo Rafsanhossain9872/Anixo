@@ -23,6 +23,7 @@ const Browse = lazy(() => import("./pages/Browse"));
 const CanonicalAnime = lazy(() => import('./pages/CanonicalAnime'));
 const CanonicalEpisode = lazy(() => import('./pages/CanonicalEpisode'));
 const CanonicalCharacter = lazy(() => import('./pages/CanonicalCharacter'));
+const HubPage = lazy(() => import('./pages/HubPage'));
 const Watch = lazy(() => import("./pages/Watch"));
 const Character = lazy(() => import("./pages/Character"));
 const Staff = lazy(() => import("./pages/Staff"));
@@ -133,6 +134,14 @@ function AppRoutes() {
             <Route path="/watch/:id" element={<Watch />} />
             <Route path="/watch/:id/:slug" element={<Watch />} />
             <Route path="/character/:slug" element={<CanonicalCharacter />} />
+            {/* SEO hub routes: SSR HTML comes from functions/_lib/hubs.js;
+                these routes stop hydration falling through to NotFound. */}
+            <Route path="/genre/:slug" element={<HubPage kind="genre" />} />
+            <Route path="/season/:slug" element={<HubPage kind="season" />} />
+            <Route path="/format/:slug" element={<HubPage kind="format" />} />
+            <Route path="/top-airing" element={<HubPage kind="airing" />} />
+            <Route path="/trending" element={<HubPage kind="trending" />} />
+            <Route path="/popular" element={<HubPage kind="popular" />} />
             <Route path="/staff/:id" element={<Staff />} />
 
             <Route path="/dmca" element={<DMCA />} />

@@ -21,12 +21,12 @@
  */
 
 import {
-  getAnimeBySlug,
   getAnimeByProvider,
   getEpisode,
   getStreamSummary,
-  getCharacterBySlug,
   getCharacterByProviderId,
+  lookupAnimeSlugStrict,
+  lookupCharacterSlugStrict,
   getCatalogRevision,
   isUsefulAnime,
   isUsefulEpisode,
@@ -257,6 +257,28 @@ function staticPayload(route, url, bodyHtml = '') {
   };
 }
 
+/**
+ * Real-404 payload for a slug the catalog definitively does not have
+ * (soft-404 fix): HTTP 404 + noindex, SPA shell body so humans still
+ * get the app's NotFound page after hydration. Only built from a
+ * strict lookup (ok:true, no row) — D1 errors still fail soft.
+ */
+function notFoundPayload(pathname) {
+  return {
+    status: 404,
+    title: 'Page Not Found - TenZora',
+    description: 'The page you are looking for does not exist on TenZora.',
+    keywords: '',
+    robots: 'noindex, follow',
+    image: `${SITE_URL}/og-image.png`,
+    url: `${SITE_URL}${pathname}`,
+    ogType: 'website',
+    appendHtml: '',
+    revision: null,
+    cacheKeyParts: null,
+  };
+}
+
 // ═══════════════════════════════════════════
 //  RENDER + FALLBACK MACHINERY
 // ═══════════════════════════════════════════
@@ -339,7 +361,7 @@ async function renderSeo(context, payload, nextOnce) {
       ogType: payload.ogType,
     };
     const shellResponse = new Response(shellHtml, {
-      status: 200,
+      status: payload.status || 200,
       headers: { 'Content-Type': 'text/html; charset=UTF-8' },
     });
     const rewriter = new HTMLRewriter()
@@ -369,10 +391,10 @@ async function renderSeo(context, payload, nextOnce) {
         caches.default.put(cacheKey, new Response(cacheBody, { status: 200, headers }))
           .catch(() => {}),
       );
-      return new Response(userBody, { status: 200, headers });
+      return new Response(userBody, { status: payload.status || 200, headers });
     } catch { /* tee unavailable → fall through to the plain response */ }
   }
-  return new Response(rewrittenBody, { status: 200, headers });
+  return new Response(rewrittenBody, { status: payload.status || 200, headers });
 }
 
 /**
@@ -411,10 +433,16 @@ export async function handleAnimeRoute(context) {
   const slug = context.params?.slug;
   return withFallback(context, async () => {
     if (!slug) return null;
-    const entry = /^\d{1,12}$/.test(slug)
-      ? await getAnimeByProvider(context.env, 'anilist', slug)
-      : await getAnimeBySlug(context.env, slug);
     const { pathname } = new URL(context.request.url);
+    // Numeric ids may be valid AniList titles not yet catalogued —
+    // never 404 those. A non-numeric slug the catalog definitively
+    // lacks is a real 404 (soft-404 fix); lookup failure fails soft.
+    if (/^\d{1,12}$/.test(slug)) {
+      const entry = await getAnimeByProvider(context.env, 'anilist', slug);
+      return buildEntryPayload(context.env, entry, null, { path: pathname, ep: null, mal: false });
+    }
+    const { ok, entry } = await lookupAnimeSlugStrict(context.env, slug);
+    if (ok && !entry) return notFoundPayload(pathname);
     return buildEntryPayload(context.env, entry, null, { path: pathname, ep: null, mal: false });
   });
 }
@@ -425,8 +453,9 @@ export async function handleEpisodeRoute(context) {
   return withFallback(context, async () => {
     if (!slug || episode === undefined) return null;
     if (!/^\d+$/.test(String(episode))) return null; // not an episode URL the SPA knows either → shell
-    const entry = await getAnimeBySlug(context.env, slug);
     const { pathname } = new URL(context.request.url);
+    const { ok, entry } = await lookupAnimeSlugStrict(context.env, slug);
+    if (ok && !entry) return notFoundPayload(pathname);
     return buildEntryPayload(context.env, entry, episode, { path: pathname, ep: String(episode), mal: false });
   });
 }
@@ -436,9 +465,16 @@ export async function handleCharacterRoute(context) {
   const slug = context.params?.slug;
   return withFallback(context, async () => {
     if (!slug) return null;
-    const resolved = /^\d{1,12}$/.test(slug)
-      ? await getCharacterByProviderId(context.env, slug)
-      : await getCharacterBySlug(context.env, slug);
+    let resolved;
+    if (/^\d{1,12}$/.test(slug)) {
+      resolved = await getCharacterByProviderId(context.env, slug);
+    } else {
+      const strict = await lookupCharacterSlugStrict(context.env, slug);
+      if (strict.ok && !strict.resolved) {
+        return notFoundPayload(new URL(context.request.url).pathname);
+      }
+      resolved = strict.resolved;
+    }
     if (!resolved) return null;
     // R4 link mesh — same degradation rule as buildEntryPayload.
     let bodyHtml = '';
