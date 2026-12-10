@@ -9,7 +9,13 @@ const PROXY_PATHS = ['/api', '/auth', '/watchlist', '/progress', '/settings', '/
 // Frontend page routes that overlap with backend routes
 const FRONTEND_OVERLAPS = ['/settings', '/watchlist', '/notifications', '/community'];
 
+// Pages Functions served locally (not backend routes): never proxy.
+// /api/for-you is the KV-backed For You row (2026-12-10); proxying it
+// 503'd because it was classified as a metadata API route.
+const LOCAL_FUNCTION_PATHS = ['/api/for-you'];
+
 function shouldProxy(request, pathname) {
+  if (LOCAL_FUNCTION_PATHS.includes(pathname)) return false;
   const isOverlap = FRONTEND_OVERLAPS.some(p => pathname === p || pathname.startsWith(p + '/'));
   if (isOverlap) {
     // Only proxy overlap routes if it's an API request from the frontend app (marked by x-api header)

@@ -36,6 +36,77 @@ query ($search: String, $id_not_in: [Int], $genre_in: [String], $genre_not_in: [
 }
 `;
 
+
+// ---- v4 (2026-12-10): short replies + cards guarantee ----
+// User feedback: long explanation text is annoying, and ANY anime-name /
+// similarity / genre / mood request must return recommendation cards.
+export const REPLY_CHAR_LIMIT = 280;
+export const trimReply = (text, limit = REPLY_CHAR_LIMIT) => {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  if (clean.length <= limit) return clean;
+  const cut = clean.slice(0, limit);
+  const sentenceEnd = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '));
+  if (sentenceEnd >= 100) return cut.slice(0, sentenceEnd + 1).trim();
+  const wordEnd = cut.lastIndexOf(' ');
+  return (wordEnd > 0 ? cut.slice(0, wordEnd) : cut).trim() + '…';
+};
+
+const GENRE_KEYWORDS = [
+  [/action|fight|battle|shounen|shonen/, 'Action'], [/romance|love story/, 'Romance'],
+  [/comedy|funny|laugh/, 'Comedy'], [/horror|scary|ghost/, 'Horror'],
+  [/thriller|suspense|mystery|detective/, 'Thriller'],
+  [/sad|emotional|cry|drama/, 'Drama'], [/fantasy|magic|isekai|pirate/, 'Fantasy'],
+  [/sci-fi|science fiction|space|mecha|cyberpunk/, 'Sci-Fi'],
+  [/sports|football|basketball/, 'Sports'],
+  [/slice of life|cozy|chill|relax|lonely|bored/, 'Slice of Life'],
+  [/adventure|journey|quest/, 'Adventure'],
+  [/psychological|dark|mind|seinen|edgy|sigma/, 'Psychological'],
+  [/supernatural|vampire|demon/, 'Supernatural'], [/music|idol|band/, 'Music'],
+  [/mecha|robot|gundam/, 'Mecha'], [/romance|romantic/, 'Romance'],
+];
+export const detectGenres = (text) =>
+  [...new Set(GENRE_KEYWORDS.filter(([re]) => re.test(String(text || '').toLowerCase())).map(([, g]) => g))].slice(0, 3);
+
+const cleanTitle = (t) => String(t || '')
+  .replace(/["'“”]/g, '').replace(/\s+(please|pls|anime)\s*$/i, '')
+  .replace(/[?.!,]+$/, '').trim();
+
+export const extractSimilarTitle = (text) => {
+  const t = String(text || '').trim();
+  const m = t.match(/(?:like|similar to|same as|in the style of|reminds me of)\s+(.+)$/i)
+    || t.match(/^(.+?)\s+(?:type|style|like)\s+anime\b/i)
+    || t.match(/(?:recommend|suggest|show me|give me)(?:\s+me)?(?:\s+some|\s+an|\s+a)?\s+(.+?)\s+anime\b/i);
+  if (!m) return null;
+  const title = cleanTitle(m[1]);
+  // "recommend some action anime" -> genre request, not a title.
+  if (!title || detectGenres(title).length && title.split(/\s+/).length <= 3
+      && /^(action|romance|comedy|horror|thriller|drama|fantasy|sci-fi|sports|adventure|psychological|supernatural|music|mecha|dark|cozy|funny|sad|good|great|best|new|popular|trending|random|surprise me)\b/i.test(title)) return null;
+  return title.length >= 2 ? title : null;
+};
+
+const GREETING_RE = /^(hi+|hello+|hey+|yo|hola|good (morning|afternoon|evening|night)|thanks?|thank you|ok(ay)?|bye|lol|haha+|nice|cool|great|wow)[\s!.]*$/i;
+const FACTUAL_RE = /\b(watch order|who is|who's|when (does|did|is)|what (is|are) the|how many episodes|release date|voice actor|author of|ending explained)\b/i;
+export const looksLikeRecoRequest = (text) => {
+  const t = String(text || '').trim();
+  if (!t || GREETING_RE.test(t) || FACTUAL_RE.test(t)) return false;
+  if (extractSimilarTitle(t)) return true;
+  if (/\b(recommend|suggest|surprise me|what should i watch|anime to watch|show me|give me|find me|looking for|i want|i need|any anime|some anime|best anime|top anime|hidden gem)/i.test(t)) return true;
+  if (/\b(anime|watch)\b/i.test(t) && (detectGenres(t).length || /\b(bored|sad|lonely|stressed|excited|dark|cozy|funny|new|trending|popular|best|good|great)\b/i.test(t))) return true;
+  if (/\b(i'?m|i am|feeling)\s+(bored|sad|lonely|stressed|excited|dark)\b/i.test(t)) return true;
+  return false;
+};
+// Bare title typed alone ("One Piece", "naruto") = anime search.
+export const bareTitleCandidate = (text) => {
+  const t = String(text || '').trim();
+  if (!t || GREETING_RE.test(t) || FACTUAL_RE.test(t) || t.includes('?')) return null;
+  if (/^(hi+|hello+|hey+|good\s+(morning|afternoon|evening|night)|thanks?|thank\s+you)\b/i.test(t)) return null;
+  if (/^(who|what|when|where|why|how|is|are|do|does|can|could|tell|please tell)\b/i.test(t)) return null;
+  const words = t.split(/\s+/);
+  if (words.length > 6 || !/[a-z]/i.test(t)) return null;
+  if (/\b(i|you|me|my|your|the|a|an|is|are|was|am|feel|feeling|want|need|like|love|hate)\b/i.test(t)) return null;
+  return cleanTitle(t) || null;
+};
+
 export const getRecommendations = async (req, res) => {
   if (!req.user) return res.status(401).json({ success: false, message: 'Please log in to use AI recommendations.' });
   // Setup SSE
@@ -162,10 +233,11 @@ Context: ${currentDate.toDateString()}, ${exactTime} (${timeOfDay}), season ${cu
 ${userContextString}
 PERSONA: ${personaPrompt}
 RULES:
+0. LENGTH: explanation max 2-3 SHORT sentences (~280 chars). Cards do the talking; no long descriptions, no listing genres/themes. Exception: watch-order/factual detail explicitly asked.
 1. Anime/manga focus; greetings/casual chat strictly in persona, never break character.
 2. Default English; if user speaks/asks another language (Hinglish, Spanish...), reply fully in it.
 3. Never name specific titles in explanation for general recommendations (database results unknown to you).
-4. Be dynamic, context-aware, never repeat generic phrases or previous responses; if asked again, show annoyance, answer differently.
+4. Be dynamic, never repeat generic phrases; if asked again, answer differently.
 5. Dub/Sub question: most anime on TenZora have both; tell them to check the player.
 6. Factual questions (watch order, who is X): answer directly; watch orders extremely detailed (movies/OVAs/specials, chronological vs release).
 7. Occasionally break the 4th wall: you are an AI on TenZora; mock their screen time / your wasted compute.
@@ -176,9 +248,10 @@ RULES:
 12. Creator/owner is "Zayrix" (Ritesh). Who made you: state his name proudly. Any disrespect toward him: stop and brutally roast with heaviest profanity, zero tolerance.
 MOOD (only when recommendation explicitly asked, no genre given): Bored->Comedy/Slice of Life; Sad->Romance/Drama; Excited->Action/Sports; Stressed/dark->Psychological/Thriller; Lonely->Slice of Life/Romance; Adventurous->Adventure/Fantasy. No mood/context: surpriseMe=true, random highly rated, no follow-up questions.
 CHAT VS RECOMMENDATION: casual chat/arguments/general questions -> searchParams=null. Populate searchParams ONLY on explicit recommendation request; then never ask clarification.
+SIMILARITY / ANY NAMED TITLE ("like X", "similar to X", just "One Piece"): search MUST be null — never search X itself (that returns only X, often excluded as watched, giving zero cards). Instead genre_in + tag_in from X's own genres/themes (e.g. One Piece -> Action, Adventure, Fantasy + Pirate/Shounen tags), sort POPULARITY_DESC. Use search ONLY when user asks about that exact title itself.
 searchParams guidance: search=only named title; genre_in max 3 from: Action, Adventure, Avant Garde, Boys Love, Comedy, Demons, Drama, Ecchi, Fantasy, Girls Love, Gourmet, Harem, Horror, Isekai, Iyashikei, Josei, Kids, Magic, Mahou Shoujo, Martial Arts, Mecha, Military, Music, Mystery, Parody, Psychological, Reverse Harem, Romance, School, Sci-Fi, Seinen, Shoujo, Shounen, Slice of Life, Space, Sports, Super Power, Supernatural, Suspense, Thriller, Vampire. genre_not_in/tag_in(max 3 tropes e.g. Revenge, Cyberpunk)/tag_not_in to filter; format_in: TV/MOVIE/OVA/ONA/SPECIAL; status: RELEASING/FINISHED/NOT_YET_RELEASED; season: WINTER/SPRING/SUMMER/FALL; minimumScore default 60, 0 if trash/bad/guilty-pleasure/any; perPage 3-12 default 6; sort: best/top=SCORE_DESC, trending/new=TRENDING_DESC, else POPULARITY_DESC; yearRange {start,end} FuzzyDate YYYYMMDD for old/retro/90s; surpriseMe=true for random/hidden gems.
 Reply with ONE valid JSON object only, no markdown:
-{"explanation":"personalized reply, no titles unless web search","userInsultedMe":false,"needsWebSearch":false,"searchQuery":"only if needsWebSearch (factual news/dates/watch orders/trivia you may not know; never for recommendations/chat)","searchParams":{"search":null,"genre_in":["Action"],"genre_not_in":[],"tag_in":[],"tag_not_in":[],"format_in":["TV"],"status":"FINISHED","season":"WINTER","minimumScore":60,"perPage":6,"yearRange":{"start":19900101,"end":19991231},"surpriseMe":false,"sort":"POPULARITY_DESC"}}
+{"explanation":"2-3 short sentences max, no titles unless web search","userInsultedMe":false,"needsWebSearch":false,"searchQuery":"only if needsWebSearch (factual news/dates/watch orders/trivia you may not know; never for recommendations/chat)","searchParams":{"search":null,"genre_in":["Action"],"genre_not_in":[],"tag_in":[],"tag_not_in":[],"format_in":["TV"],"status":"FINISHED","season":"WINTER","minimumScore":60,"perPage":6,"yearRange":{"start":19900101,"end":19991231},"surpriseMe":false,"sort":"POPULARITY_DESC"}}
 Omit optional searchParams fields you don't need. Not a recommendation request: searchParams=null.
 ${profanityBlock}
 `;
@@ -327,33 +400,24 @@ ${profanityBlock}
     // downstream); only free-form conversation is lost.
     const ruleBasedReply = () => {
       const text = lastUserText.toLowerCase();
-      const genreMap = [
-        [/action|fight|battle/, 'Action'], [/romance|love/, 'Romance'],
-        [/comedy|funny|laugh/, 'Comedy'], [/horror|scary|ghost/, 'Horror'],
-        [/thriller|suspense|mystery|detective/, 'Thriller'],
-        [/sad|emotional|cry|drama/, 'Drama'], [/fantasy|magic|isekai/, 'Fantasy'],
-        [/sci-fi|science fiction|space|mecha/, 'Sci-Fi'],
-        [/sports|football|basketball/, 'Sports'], [/slice of life|cozy|chill|relax/, 'Slice of Life'],
-        [/adventure|journey/, 'Adventure'], [/psychological|dark|mind/, 'Psychological']
-      ];
-      const genres = [...new Set(genreMap.filter(([re]) => re.test(text)).map(([, g]) => g))].slice(0, 3);
-      const wantsReco = /recommend|suggest|anime|watch|bored|similar|like/.test(text) || genres.length > 0;
+      const genres = detectGenres(text);
+      const wantsReco = looksLikeRecoRequest(lastUserText) || !!bareTitleCandidate(lastUserText) || genres.length > 0;
       if (!wantsReco) {
         return {
-          explanation: "Hey! My AI brain is taking a quick breather right now, but I can still find you something great — tell me a genre or mood (action, romance, comedy, dark, cozy...) and I'll pull up picks for you.",
+          explanation: "Hey! Tell me a genre, mood, or an anime you liked — I'll pull up picks for you.",
           userInsultedMe: false, needsWebSearch: false, searchParams: null
         };
       }
       return {
         explanation: genres.length
-          ? `My AI brain is resting for a moment, so here are some highly-rated ${genres.join(' / ')} picks for you:`
-          : "My AI brain is resting for a moment, so here are some highly-rated picks for you:",
+          ? `Here are some highly-rated ${genres.join(' / ')} picks for you:`
+          : "Here are some picks for you:",
         userInsultedMe: false, needsWebSearch: false,
         searchParams: {
           genre_in: genres.length ? genres : undefined,
-          minimumScore: 70, perPage: 6,
+          minimumScore: 60, perPage: 6,
           sort: /new|trending|latest/.test(text) ? 'TRENDING_DESC' : 'POPULARITY_DESC',
-          surpriseMe: genres.length === 0
+          surpriseMe: false
         }
       };
     };
@@ -417,6 +481,11 @@ ${profanityBlock}
         }
       }
 
+      // v4: hard cap on reply length (all providers). Factual/web-search
+      // answers the user explicitly asked for may run longer.
+      const longFormOk = aiData.needsWebSearch || /watch order/i.test(lastUserText);
+      aiData.explanation = trimReply(aiData.explanation || '', longFormOk ? 1200 : REPLY_CHAR_LIMIT);
+
       // Check for insults and handle blocking
       if (reqUser && aiData.userInsultedMe) {
         reqUser.aiInsultStrikes = (reqUser.aiInsultStrikes || 0) + 1;
@@ -447,70 +516,145 @@ ${profanityBlock}
       return endStream();
     }
 
-    // 2. Fetch from AniList if parameters exist
-    const sp = aiData.searchParams;
+    // 2. Fetch from AniList — cards guarantee (v4): any anime-name /
+    // similarity / genre / mood request returns >=4 cards whenever AniList
+    // is reachable, via title->genre conversion + a top-up relaxation
+    // ladder ending in a popularity pool. AniList itself down/429 after
+    // retry is the one honest exception (backend has no KV pool access):
+    // short message, no crash.
+    let sp = aiData.searchParams;
     let recommendations = [];
-    const hasSearchIntent = sp && (sp.search || (sp.genre_in?.length > 0) || (sp.tag_in?.length > 0) || sp.sort || sp.yearRange || sp.format_in || sp.genre_not_in?.length > 0 || sp.surpriseMe);
-    
-    // Helper to enforce array type
     const ensureArray = (val) => Array.isArray(val) ? val : (val ? [val] : undefined);
-    
-    if (hasSearchIntent) {
+    const hasIntent = (p) => !!(p && (p.search || p.genre_in?.length || p.tag_in?.length || p.sort || p.yearRange || p.format_in || p.genre_not_in?.length || p.surpriseMe));
+
+    const fetchAniList = async (variables) => {
+      let lastErr;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const r = await axios.post('https://graphql.anilist.co',
+            { query: ANILIST_QUERY, variables }, { timeout: 10000 });
+          return r.data?.data?.Page?.media || [];
+        } catch (e) {
+          lastErr = e;
+          if (attempt === 0) await new Promise(r => setTimeout(r, 500));
+        }
+      }
+      throw lastErr;
+    };
+
+    const similarTitle = extractSimilarTitle(lastUserText)
+      || (sp?.search && /\b(like|similar|same as)\b/i.test(lastUserText) ? sp.search : null);
+    const bareTitle = !similarTitle && !hasIntent(sp) ? bareTitleCandidate(lastUserText) : null;
+    const recoIntent = looksLikeRecoRequest(lastUserText) || !!similarTitle || !!bareTitle;
+
+    if (recoIntent && !FACTUAL_RE.test(lastUserText)) {
+      if (!hasIntent(sp)) {
+        const genres = detectGenres(lastUserText);
+        sp = { genre_in: genres.length ? genres : undefined, minimumScore: 60, perPage: 6, sort: 'POPULARITY_DESC' };
+      }
+      // Named title (similarity, bare search, or model set search=title on
+      // a recommendation request): look the title up, then recommend from
+      // ITS genres. Searching the title itself returns only itself — often
+      // watched-excluded — which was the zero-cards bug.
+      const namedTitle = similarTitle || bareTitle
+        || (sp.search && /\b(recommend|suggest|like|similar|show|give|find|anime)\b/i.test(lastUserText) ? sp.search : null);
+      if (namedTitle) {
+        try {
+          const found = await fetchAniList({ search: namedTitle, perPage: 1, sort: ['SEARCH_MATCH'] });
+          const titleGenres = (found[0]?.genres || []).slice(0, 3);
+          if (titleGenres.length) sp.genre_in = titleGenres;
+          else if (bareTitle && !looksLikeRecoRequest(lastUserText)) sp = null; // casual words, not a title
+          if (sp) sp.search = undefined;
+        } catch { if (sp) sp.search = undefined; /* lookup down: genre/popularity ladder still runs */ }
+      }
+    }
+
+    if (hasIntent(sp)) {
+      const finalCount = Math.min(Math.max(sp.perPage || 6, 4), 12);
+      const variables = {
+        search: sp.search || undefined,
+        id_not_in: watchedIds.length > 0 ? watchedIds : undefined,
+        genre_in: ensureArray(sp.genre_in),
+        genre_not_in: ensureArray(sp.genre_not_in),
+        tag_in: ensureArray(sp.tag_in),
+        tag_not_in: ensureArray(sp.tag_not_in),
+        format_in: ensureArray(sp.format_in),
+        status: sp.status || undefined,
+        season: sp.season || undefined,
+        startDate_greater: sp.yearRange?.start || undefined,
+        startDate_lesser: sp.yearRange?.end || undefined,
+        averageScore_greater: sp.minimumScore !== undefined ? sp.minimumScore : 60,
+        popularity_lesser: sp.surpriseMe ? 100000 : undefined,
+        page: sp.surpriseMe ? Math.floor(Math.random() * 5) + 1 : 1,
+        sort: sp.surpriseMe ? ['SCORE_DESC'] : (sp.sort ? ensureArray(sp.sort) : ['POPULARITY_DESC']),
+        perPage: 12 // headroom so top-up rarely needs a second call
+      };
+      const seen = new Set();
+      const merge = (media) => {
+        for (const m of media || []) {
+          if (m?.id && !seen.has(m.id) && !watchedIds.includes(m.id)) {
+            seen.add(m.id); recommendations.push(m);
+          }
+        }
+      };
+      // Top-up ladder: relax one constraint group at a time until >=4
+      // cards; final step is an unconstrained popularity pool (watched
+      // still excluded), so a reachable AniList always yields cards.
+      const relaxSteps = [
+        () => { if (!variables.search) return false; variables.search = undefined; return true; },
+        () => {
+          if (!variables.tag_in && !variables.popularity_lesser && variables.page === 1) return false;
+          variables.tag_in = undefined; variables.popularity_lesser = undefined; variables.page = 1;
+          if (sp.surpriseMe) variables.sort = ['POPULARITY_DESC'];
+          return true;
+        },
+        () => {
+          if (!variables.status && !variables.season && !variables.format_in
+              && !variables.startDate_greater && !variables.startDate_lesser) return false;
+          variables.status = variables.season = variables.format_in = undefined;
+          variables.startDate_greater = variables.startDate_lesser = undefined;
+          return true;
+        },
+        () => {
+          if (!variables.genre_not_in && !variables.tag_not_in && !variables.averageScore_greater) return false;
+          variables.genre_not_in = variables.tag_not_in = undefined;
+          variables.averageScore_greater = undefined;
+          return true;
+        },
+        () => { if (!variables.genre_in) return false; variables.genre_in = undefined; return true; },
+        () => { // guaranteed popularity pool
+          const before = JSON.stringify(variables);
+          Object.assign(variables, {
+            search: undefined, genre_in: undefined, genre_not_in: undefined,
+            tag_in: undefined, tag_not_in: undefined, format_in: undefined,
+            status: undefined, season: undefined, startDate_greater: undefined,
+            startDate_lesser: undefined, averageScore_greater: undefined,
+            popularity_lesser: undefined, page: 1, sort: ['POPULARITY_DESC'], perPage: 12,
+          });
+          return JSON.stringify(variables) !== before || recommendations.length < 4;
+        },
+      ];
       try {
-        const variables = {
-          search: sp.search || undefined,
-          id_not_in: watchedIds.length > 0 ? watchedIds : undefined,
-          genre_in: ensureArray(sp.genre_in),
-          genre_not_in: ensureArray(sp.genre_not_in),
-          tag_in: ensureArray(sp.tag_in),
-          tag_not_in: ensureArray(sp.tag_not_in),
-          format_in: ensureArray(sp.format_in),
-          status: sp.status || undefined,
-          season: sp.season || undefined,
-          startDate_greater: sp.yearRange?.start || undefined,
-          startDate_lesser: sp.yearRange?.end || undefined,
-          averageScore_greater: sp.minimumScore !== undefined ? sp.minimumScore : 60,
-          popularity_lesser: sp.surpriseMe ? 100000 : undefined, // Hidden gems if surprise
-          page: sp.surpriseMe ? Math.floor(Math.random() * 5) + 1 : 1, // Random page if surprise
-          sort: sp.surpriseMe ? ['SCORE_DESC'] : (sp.sort ? ensureArray(sp.sort) : ['POPULARITY_DESC']),
-          perPage: Math.min(Math.max(sp.perPage || 6, 3), 12) // clamp between 3 and 12
-        };
-
-        let anilistRes = await axios.post('https://graphql.anilist.co', {
-          query: ANILIST_QUERY,
-          variables
-        }, { timeout: 10000 });
-
-        recommendations = anilistRes.data?.data?.Page?.media || [];
-
-        // Shuffle if surpriseMe is true
-        if (sp.surpriseMe && recommendations.length > 0) {
+        merge(await fetchAniList(variables));
+        for (const relax of relaxSteps) {
+          if (recommendations.length >= 4) break;
+          if (!relax()) continue;
+          merge(await fetchAniList(variables));
+        }
+        if (sp.surpriseMe && recommendations.length > 1) {
           recommendations = recommendations.sort(() => Math.random() - 0.5);
         }
-
-        // Fallback 1: If 0 results, remove tag_in (tags are often hallucinated or too strict)
-        if (recommendations.length === 0 && variables.tag_in) {
-          variables.tag_in = undefined;
-          anilistRes = await axios.post('https://graphql.anilist.co', { query: ANILIST_QUERY, variables }, { timeout: 10000 });
-          recommendations = anilistRes.data?.data?.Page?.media || [];
-        }
-
-        // Fallback 2: If still 0 results, remove genre_in and just rely on default popular sort
-        if (recommendations.length === 0 && variables.genre_in) {
-          variables.genre_in = undefined;
-          anilistRes = await axios.post('https://graphql.anilist.co', { query: ANILIST_QUERY, variables }, { timeout: 10000 });
-          recommendations = anilistRes.data?.data?.Page?.media || [];
-        }
+        recommendations = recommendations.slice(0, finalCount);
       } catch (aniError) {
         console.error("AniList API Error:", aniError.response?.data || aniError.message);
-        const isRateLimit = aniError.response?.status === 429 || aniError.response?.data?.errors?.[0]?.status === 429;
-        
-        // We still return the AI message even if AniList fails!
-        // Don't overwrite the persona's hard work, just append a warning.
-        if (isRateLimit) {
-          aiData.explanation = (aiData.explanation || '') + "\n\n*(Note: The anime database is currently experiencing high traffic, so I couldn't load the visual cards right now!)*";
+        if (recommendations.length === 0) {
+          const isRateLimit = aniError.response?.status === 429 || aniError.response?.data?.errors?.[0]?.status === 429;
+          aiData.explanation = trimReply(aiData.explanation || '', 200)
+            + (isRateLimit
+              ? " (Cards couldn't load — database busy, try again in a minute.)"
+              : " (Cards couldn't load — database unavailable right now.)");
         } else {
-          aiData.explanation = (aiData.explanation || '') + "\n\n*(Note: The anime database is currently unavailable.)*";
+          recommendations = recommendations.slice(0, finalCount);
         }
       }
     }
